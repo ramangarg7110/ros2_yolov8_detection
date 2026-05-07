@@ -1,0 +1,20 @@
+yolov8_detection_node:
+  ros__parameters:
+    # Path to YOLOv8 weights file (relative or absolute)
+    # Options: yolov8n.pt | yolov8s.pt | yolov8m.pt | yolov8l.pt | yolov8x.pt
+    model_path: "yolov8n.pt"
+
+    # Minimum confidence score to keep a detection (0.0 – 1.0)
+    confidence_threshold: 0.5
+
+    # IoU threshold for Non-Maximum Suppression (0.0 – 1.0)
+    iou_threshold: 0.45
+
+    # Inference device: "auto" | "cpu" | "cuda" | "cuda:0"
+    device: "auto"
+
+    # Camera image topic to subscribe to
+    input_topic: "/camera/image_raw"
+
+    # Publish annotated image with drawn bounding boxes
+    publish_annotated_image: true

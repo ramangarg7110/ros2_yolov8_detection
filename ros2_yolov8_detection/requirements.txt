@@ -1,0 +1,17 @@
+# Core inference
+ultralytics>=8.0.0
+torch>=2.0.0
+torchvision>=0.15.0
+
+# Vision
+opencv-python>=4.8.0
+numpy>=1.24.0
+
+# ROS 2 Python dependencies (installed via apt, listed here for reference)
+# rclpy              -- ros-<distro>-rclpy
+# cv_bridge          -- ros-<distro>-cv-bridge
+# vision_msgs        -- ros-<distro>-vision-msgs
+# sensor_msgs        -- included in ros-<distro>-common-interfaces
+
+# Dev/testing
+pytest>=7.0.0

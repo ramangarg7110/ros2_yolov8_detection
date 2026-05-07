@@ -1,0 +1,50 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.egg
+*.egg-info/
+dist/
+build/
+.eggs/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Virtual environments
+venv/
+.venv/
+env/
+
+# Model weights (download separately)
+weights/*.pt
+weights/*.onnx
+weights/*.engine
+!weights/.gitkeep
+
+# Output videos / images
+media/*.mp4
+media/*.avi
+media/*.jpg
+media/*.png
+!media/.gitkeep
+
+# ROS 2 build artifacts
+install/
+log/
+.colcon_install_layout
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Jupyter
+.ipynb_checkpoints/
+*.ipynb
