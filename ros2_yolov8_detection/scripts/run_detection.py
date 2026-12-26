@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """
-Standalone detection script — runs YOLOv8 on a webcam or video file.
+Standalone detection script — runs YOLOv8 with object tracking on a webcam or video file.
 No ROS 2 required.
 
 Usage:
     python scripts/run_detection.py                      # webcam (index 0)
     python scripts/run_detection.py --source video.mp4
     python scripts/run_detection.py --model yolov8s.pt --conf 0.4
+    python scripts/run_detection.py --no-track           # detection only, no IDs
 """
 
 import argparse
@@ -25,6 +26,7 @@ def parse_args():
     parser.add_argument("--conf", type=float, default=0.5, help="Confidence threshold")
     parser.add_argument("--iou", type=float, default=0.45, help="IoU threshold for NMS")
     parser.add_argument("--device", default="auto", help="Inference device: auto, cpu, cuda")
+    parser.add_argument("--no-track", action="store_true", help="Disable object tracking (no persistent IDs)")
     parser.add_argument("--no-display", action="store_true", help="Disable OpenCV window")
     parser.add_argument("--save", default=None, help="Path to save output video (e.g. out.mp4)")
     return parser.parse_args()
@@ -61,7 +63,7 @@ def main():
             print("[INFO] End of stream.")
             break
 
-        detections = detector.detect(frame)
+        detections = detector.detect(frame) if args.no_track else detector.track(frame)
         annotated = detector.draw_detections(frame, detections)
         fps = fps_counter.tick()
         draw_fps(annotated, fps)

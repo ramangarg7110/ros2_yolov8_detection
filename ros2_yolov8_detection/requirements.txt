@@ -1,11 +1,16 @@
 # Core inference
-ultralytics>=8.0.0
+ultralytics>=8.3.0
 torch>=2.0.0
 torchvision>=0.15.0
 
 # Vision
 opencv-python>=4.8.0
-numpy>=1.24.0
+# ROS 2 Humble (Python 3.10) ships a cv_bridge built for NumPy 1.x
+numpy>=1.24.0,<2; python_version < "3.11"
+numpy>=1.24.0; python_version >= "3.11"
+
+# Tracking (matches objects between frames for ByteTrack)
+lap>=0.5.12
 
 # ROS 2 Python dependencies (installed via apt, listed here for reference)
 # rclpy              -- ros-<distro>-rclpy

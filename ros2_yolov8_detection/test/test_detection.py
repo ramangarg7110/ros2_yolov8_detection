@@ -6,11 +6,12 @@ Run with: pytest test/
 import numpy as np
 import pytest
 import sys, os
+import torch
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from ros2_yolov8_detection.yolo_detector import Detection
-from ros2_yolov8_detection.utils import FPSCounter, resize_with_aspect
+from ros2_yolov8_detection.yolo_detector import Detection, YOLOv8Detector
+from ros2_yolov8_detection.utils import FPSCounter
 
 
 # ─── Detection dataclass ────────────────────────────────────────────────────
@@ -53,21 +54,89 @@ class TestFPSCounter:
         assert len(counter._timestamps) <= 3
 
 
-# ─── resize_with_aspect ─────────────────────────────────────────────────────
+# ─── Tracking ───────────────────────────────────────────────────────────────
+# These use the real ByteTrack code with made-up boxes, so they need no weights.
 
-class TestResizeWithAspect:
-    def test_output_shape_matches_target(self):
-        frame = np.zeros((480, 640, 3), dtype=np.uint8)
-        resized, scale, (pl, pt) = resize_with_aspect(frame, 416, 416)
-        assert resized.shape == (416, 416, 3)
+class FakeYOLO:
+    """Stands in for ultralytics.YOLO: real tracker, scripted detections."""
 
-    def test_scale_is_positive(self):
-        frame = np.zeros((720, 1280, 3), dtype=np.uint8)
-        _, scale, _ = resize_with_aspect(frame, 640, 640)
-        assert scale > 0.0
+    def __init__(self, *_):
+        self.frames = []
+        self.tracker = None
 
-    def test_padding_is_non_negative(self):
-        frame = np.zeros((100, 200, 3), dtype=np.uint8)
-        _, _, (pl, pt) = resize_with_aspect(frame, 300, 300)
-        assert pl >= 0
-        assert pt >= 0
+    def to(self, device):
+        pass
+
+    def track(self, source, conf, tracker, persist, **_):
+        from ultralytics.engine.results import Results
+        from ultralytics.trackers.byte_tracker import BYTETracker
+        from ultralytics.utils import IterableSimpleNamespace
+        import yaml
+
+        if self.tracker is None or not persist:
+            with open(tracker) as f:
+                args = IterableSimpleNamespace(**yaml.safe_load(f))
+            self.tracker = BYTETracker(args)
+
+        rows = [r for r in self.frames.pop(0) if r[4] >= conf]
+        boxes = torch.tensor(rows, dtype=torch.float32).reshape(-1, 6)
+        result = Results(source, path="", names={0: "person"}, boxes=boxes)
+        tracks = self.tracker.update(result.boxes.cpu().numpy(), source)
+        if len(tracks):
+            result = result[tracks[:, -1].astype(int)]
+            result.update(boxes=torch.as_tensor(tracks[:, :-1], dtype=torch.float32))
+        return [result]
+
+
+def person(x, score=0.9):
+    """One detection row: a 50x100 person whose left edge is at x."""
+    return [x, 100, x + 50, 200, score, 0]
+
+
+@pytest.fixture
+def run_tracker(monkeypatch):
+    """Feed scripted frames to a detector; get back {track_id: center_x} per frame."""
+    monkeypatch.setattr("ros2_yolov8_detection.yolo_detector.YOLO", FakeYOLO)
+
+    def run(frames, **kwargs):
+        detector = YOLOv8Detector(device="cpu", **kwargs)
+        detector.model.frames = list(frames)
+        image = np.zeros((480, 640, 3), dtype=np.uint8)
+        return [
+            {d.track_id: d.center[0] for d in detector.track(image)}
+            for _ in range(len(frames))
+        ]
+
+    return run
+
+
+class TestTracking:
+    def test_track_id_defaults_to_none(self):
+        det = Detection(class_id=0, class_name="person", confidence=0.9, bbox=(0, 0, 10, 10))
+        assert det.track_id is None
+
+    def test_moving_objects_keep_their_own_ids(self, run_tracker):
+        out = run_tracker([[person(50 + 5 * i), person(500 - 5 * i)] for i in range(10)])
+        assert all(len(frame) == 2 for frame in out)
+        left = min(out[0], key=out[0].get)
+        right = max(out[0], key=out[0].get)
+        assert out[-1][left] == pytest.approx(120, abs=5)
+        assert out[-1][right] == pytest.approx(480, abs=5)
+
+    def test_same_id_after_short_disappearance(self, run_tracker):
+        out = run_tracker([[person(100)]] * 5 + [[]] * 5 + [[person(100)]] * 2)
+        assert out[7] == {}
+        assert out[-1].keys() == out[0].keys()
+
+    def test_id_dropped_after_track_buffer(self, run_tracker):
+        out = run_tracker([[person(100)]] * 5 + [[]] * 5 + [[person(100)]] * 2, track_buffer=2)
+        assert len(out[-1]) == 1
+        assert out[-1].keys() != out[0].keys()
+
+    def test_weak_detection_continues_known_object(self, run_tracker):
+        out = run_tracker([[person(100)]] * 5 + [[person(100, score=0.2)]] * 3)
+        assert out[-1].keys() == out[0].keys()
+
+    def test_weak_detection_never_starts_an_object(self, run_tracker):
+        out = run_tracker([[person(100, score=0.3)]] * 5)
+        assert out == [{}] * 5

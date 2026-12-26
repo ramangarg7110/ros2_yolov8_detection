@@ -3,7 +3,7 @@
 import time
 import cv2
 import numpy as np
-from typing import List, Tuple
+from typing import List
 
 
 class FPSCounter:
@@ -22,30 +22,6 @@ class FPSCounter:
             return 0.0
         elapsed = self._timestamps[-1] - self._timestamps[0]
         return (len(self._timestamps) - 1) / elapsed if elapsed > 0 else 0.0
-
-
-def resize_with_aspect(
-    frame: np.ndarray,
-    target_width: int,
-    target_height: int,
-) -> Tuple[np.ndarray, float, Tuple[int, int]]:
-    """
-    Resize frame preserving aspect ratio with letterboxing.
-
-    Returns:
-        resized frame, scale factor, (pad_left, pad_top)
-    """
-    h, w = frame.shape[:2]
-    scale = min(target_width / w, target_height / h)
-    new_w, new_h = int(w * scale), int(h * scale)
-    resized = cv2.resize(frame, (new_w, new_h), interpolation=cv2.INTER_LINEAR)
-
-    canvas = np.full((target_height, target_width, 3), 114, dtype=np.uint8)
-    pad_left = (target_width - new_w) // 2
-    pad_top = (target_height - new_h) // 2
-    canvas[pad_top : pad_top + new_h, pad_left : pad_left + new_w] = resized
-
-    return canvas, scale, (pad_left, pad_top)
 
 
 def draw_fps(frame: np.ndarray, fps: float) -> np.ndarray:

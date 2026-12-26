@@ -18,3 +18,9 @@ yolov8_detection_node:
 
     # Publish annotated image with drawn bounding boxes
     publish_annotated_image: true
+
+    # Give each object an ID that stays the same across frames (ByteTrack)
+    enable_tracking: true
+
+    # Frames to remember an object that is out of sight before dropping its ID
+    track_buffer: 30

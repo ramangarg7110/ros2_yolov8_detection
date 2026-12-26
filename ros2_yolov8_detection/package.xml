@@ -5,7 +5,8 @@
   <version>1.0.0</version>
   <description>
     Real-time object detection using YOLOv8 integrated as a ROS 2 perception node.
-    Achieves 89% mAP on COCO dataset running at 30 FPS for autonomous robot navigation.
+    Includes ByteTrack object tracking, so objects keep a persistent ID across frames.
+    The default YOLOv8n model scores 37.3% mAP (50-95) on COCO val, as published by Ultralytics.
   </description>
 
   <maintainer email="your@email.com">Your Name</maintainer>
