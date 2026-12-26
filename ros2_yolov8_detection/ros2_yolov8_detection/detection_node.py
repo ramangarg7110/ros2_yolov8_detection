@@ -1,7 +1,7 @@
 """
 ROS 2 YOLOv8 Perception Node
-Subscribes to a camera topic, runs YOLOv8 inference, and publishes
-detection results + annotated image at ~30 FPS.
+Subscribes to a camera topic, runs YOLOv8 inference (with object tracking),
+and publishes detection results + annotated image at ~30 FPS.
 """
 
 import rclpy
@@ -31,7 +31,7 @@ class DetectionNode(Node):
         /camera/image_raw  (sensor_msgs/Image)
 
     Publications:
-        /detections        (vision_msgs/Detection2DArray)
+        /detections        (vision_msgs/Detection2DArray)  — track ID in each detection's `id`
         /detections/image  (sensor_msgs/Image)  — annotated frame
     """
 
@@ -45,6 +45,8 @@ class DetectionNode(Node):
         self.declare_parameter("device", "auto")
         self.declare_parameter("input_topic", "/camera/image_raw")
         self.declare_parameter("publish_annotated_image", True)
+        self.declare_parameter("enable_tracking", True)
+        self.declare_parameter("track_buffer", 30)
 
         model_path = self.get_parameter("model_path").get_parameter_value().string_value
         conf = self.get_parameter("confidence_threshold").get_parameter_value().double_value
@@ -52,6 +54,8 @@ class DetectionNode(Node):
         device = self.get_parameter("device").get_parameter_value().string_value
         input_topic = self.get_parameter("input_topic").get_parameter_value().string_value
         self.publish_annotated = self.get_parameter("publish_annotated_image").get_parameter_value().bool_value
+        self.enable_tracking = self.get_parameter("enable_tracking").get_parameter_value().bool_value
+        track_buffer = self.get_parameter("track_buffer").get_parameter_value().integer_value
 
         # --- Detector ---
         self.detector = YOLOv8Detector(
@@ -59,6 +63,7 @@ class DetectionNode(Node):
             confidence_threshold=conf,
             iou_threshold=iou,
             device=device,
+            track_buffer=track_buffer,
         )
         self.bridge = CvBridge()
 
@@ -87,7 +92,8 @@ class DetectionNode(Node):
         self._fps_timer = self.create_timer(5.0, self._log_fps)
 
         self.get_logger().info(
-            f"YOLOv8 Detection Node started | topic={input_topic} | model={model_path}"
+            f"YOLOv8 Detection Node started | topic={input_topic} | model={model_path} | "
+            f"tracking={self.enable_tracking}"
         )
 
     def image_callback(self, msg: Image):
@@ -98,7 +104,10 @@ class DetectionNode(Node):
             self.get_logger().error(f"CvBridge conversion failed: {e}")
             return
 
-        detections = self.detector.detect(frame)
+        if self.enable_tracking:
+            detections = self.detector.track(frame)
+        else:
+            detections = self.detector.detect(frame)
         self._publish_detections(detections, msg.header)
         self._frame_count += 1
 
@@ -116,6 +125,8 @@ class DetectionNode(Node):
         for det in detections:
             d = Detection2D()
             d.header = header
+            # vision_msgs has a standard field for this; empty means "not tracked"
+            d.id = "" if det.track_id is None else str(det.track_id)
 
             # Bounding box (center + size format for vision_msgs)
             bbox = BoundingBox2D()

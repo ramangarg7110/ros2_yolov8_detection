@@ -1,10 +1,10 @@
 # 🤖 Visual Object Detection with ROS 2 Integration
 
-Real-time object detection using **YOLOv8** on the **COCO dataset**, integrated as a **ROS 2 perception node** for autonomous robot navigation pipelines.
+Real-time object detection using **YOLOv8** on the **COCO dataset**, integrated as a **ROS 2 perception node** for autonomous robot navigation pipelines. Objects are **tracked with ByteTrack**, so each one keeps the same ID from frame to frame.
 
 | Metric | Value |
 |---|---|
-| mAP (COCO val) | **89%** |
+| mAP 50-95 (COCO val, YOLOv8n) | **37.3%** ([published by Ultralytics](https://docs.ultralytics.com/models/yolov8/)) |
 | Inference speed | **30 FPS** |
 | Dataset | COCO (80 classes) |
 | ROS version | ROS 2 Humble / Iron |
@@ -18,8 +18,8 @@ ros2_yolov8_detection/
 ├── ros2_yolov8_detection/
 │   ├── __init__.py
 │   ├── detection_node.py   # ROS 2 node
-│   ├── yolo_detector.py    # YOLOv8 inference wrapper
-│   └── utils.py            # FPS counter, helpers
+│   ├── yolo_detector.py    # YOLOv8 inference + ByteTrack wrapper
+│   └── utils.py            # FPS counter
 ├── launch/
 │   └── detection.launch.py
 ├── config/
@@ -31,6 +31,7 @@ ros2_yolov8_detection/
 ├── weights/                # Place .pt weights here
 ├── package.xml
 ├── setup.py
+├── setup.cfg               # Tells ROS 2 where to install the node
 └── requirements.txt
 ```
 
@@ -96,6 +97,9 @@ python scripts/run_detection.py --source 0 --save output.mp4
 
 # Use a larger model
 python scripts/run_detection.py --model yolov8s.pt --conf 0.4
+
+# Detection only, no object IDs
+python scripts/run_detection.py --no-track
 ```
 
 ### Option B — ROS 2 Node
@@ -115,7 +119,7 @@ ros2 launch ros2_yolov8_detection detection.launch.py \
 
 | Topic | Type | Description |
 |---|---|---|
-| `/detections` | `vision_msgs/Detection2DArray` | Bounding boxes + class scores |
+| `/detections` | `vision_msgs/Detection2DArray` | Bounding boxes, class scores and track IDs (`detections[i].id`) |
 | `/detections/image` | `sensor_msgs/Image` | Annotated frame |
 
 ### Subscribed Topics
@@ -123,6 +127,27 @@ ros2 launch ros2_yolov8_detection detection.launch.py \
 | Topic | Type | Description |
 |---|---|---|
 | `/camera/image_raw` | `sensor_msgs/Image` | Input camera stream |
+
+---
+
+## 🔢 Object Tracking
+
+Detection alone treats every frame as brand new. Tracking links the frames together, so "person #3" is still "person #3" a second later. A robot needs this to tell which way each object is moving.
+
+For every frame, [ByteTrack](https://arxiv.org/abs/2110.06864):
+
+1. **Predicts** where each known object should be now, based on how it was moving (a Kalman filter).
+2. **Matches** confident detections to those predictions by how much the boxes overlap.
+3. **Matches again** using weak detections (score from 0.1 up to `confidence_threshold`). A half-hidden person often scores low, and this step keeps their ID alive.
+4. **Remembers** objects it can't see for `track_buffer` frames, in case they come back.
+
+Good to know:
+
+- A new object must reach `confidence_threshold`, and usually appears from its second frame. This filters out one-frame flickers.
+- A tracked object can be published with a score below `confidence_threshold` (step 3).
+- `track_buffer` counts *processed* frames. At 10 FPS, 30 frames is 3 seconds.
+- ByteTrack uses position only, not appearance. An object that is gone for longer than `track_buffer`, or that comes back somewhere else, gets a new ID.
+- IDs start again when the node restarts.
 
 ---
 
@@ -139,6 +164,8 @@ yolov8_detection_node:
     device: "auto"                   # auto | cpu | cuda
     input_topic: "/camera/image_raw"
     publish_annotated_image: true
+    enable_tracking: true            # give objects persistent IDs
+    track_buffer: 30                 # frames to remember a hidden object
 ```
 
 ### Model Size vs Speed Trade-off

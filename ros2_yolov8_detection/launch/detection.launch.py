@@ -21,6 +21,8 @@ def generate_launch_description():
         DeclareLaunchArgument("device",                default_value="auto"),
         DeclareLaunchArgument("input_topic",           default_value="/camera/image_raw"),
         DeclareLaunchArgument("publish_annotated_image", default_value="true"),
+        DeclareLaunchArgument("enable_tracking",       default_value="true"),
+        DeclareLaunchArgument("track_buffer",          default_value="30"),
 
         # --- Node ---
         Node(
@@ -35,6 +37,8 @@ def generate_launch_description():
                 "device":                 LaunchConfiguration("device"),
                 "input_topic":            LaunchConfiguration("input_topic"),
                 "publish_annotated_image": LaunchConfiguration("publish_annotated_image"),
+                "enable_tracking":        LaunchConfiguration("enable_tracking"),
+                "track_buffer":           LaunchConfiguration("track_buffer"),
             }],
         ),
     ])
